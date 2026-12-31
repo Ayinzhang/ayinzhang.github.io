@@ -2,22 +2,48 @@ document.addEventListener("DOMContentLoaded", function () {
     const msgToEnglish = "EN";
     const msgToChinese = "ZH";
 
-    const isOnEnglishSite = () => window.location.href.includes("/en/");
+    const isOnEnglishSite = () => /^\/en(?:\/|$)/.test(window.location.pathname);
 
     const setTranslateButtonText = () => {
         const btn = document.getElementById("translateLink");
         if (btn) btn.textContent = isOnEnglishSite() ? msgToChinese : msgToEnglish;
     };
 
-    const switchLang = () => {
-        const currentUrl = window.location.href;
+    const getTranslatedUrl = () => {
+        const targetUrl = new URL(window.location.href);
         if (isOnEnglishSite()) {
-            // /en/... => /...
-            window.location.href = currentUrl.replace("/en/", "/");
+            targetUrl.pathname = targetUrl.pathname.replace(/^\/en(?=\/|$)/, "") || "/";
         } else {
-            // /... => /en/...
-            window.location.href = currentUrl.replace(/^(https?:\/\/[^\/]+)(\/)?/, "$1/en/");
+            targetUrl.pathname = `/en${targetUrl.pathname}`;
         }
+        return targetUrl;
+    };
+
+    const getTaxonomy = (pathname) => {
+        const sitePath = pathname.replace(/^\/en(?=\/|$)/, "");
+        const match = sitePath.match(/^\/(tags|categories)\/[^/]+(?:\/|$)/);
+        return match ? match[1] : null;
+    };
+
+    const switchLang = async () => {
+        const targetUrl = getTranslatedUrl();
+        const taxonomy = getTaxonomy(targetUrl.pathname);
+        if (taxonomy) {
+            try {
+                const response = await fetch(targetUrl.href, { method: "HEAD", cache: "no-cache" });
+                if (!response.ok) {
+                    targetUrl.pathname = `${isOnEnglishSite() ? "" : "/en"}/${taxonomy}/`;
+                    targetUrl.search = "";
+                    targetUrl.hash = "";
+                }
+            } catch (error) {
+                console.warn("Could not verify translated taxonomy page; opening its index instead.", error);
+                targetUrl.pathname = `${isOnEnglishSite() ? "" : "/en"}/${taxonomy}/`;
+                targetUrl.search = "";
+                targetUrl.hash = "";
+            }
+        }
+        window.location.href = targetUrl.href;
     };
 
     // Butterfly v5.x delegates #translateLink clicks via #rightside to
